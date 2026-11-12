@@ -84,3 +84,11 @@ assert m.release_assets("tag", "o/r") == {}
 assert m.to_upload([a, b, c], m.release_assets("tag", "o/r")) == [a, b, c]
 
 print("ok")
+
+# GitHub renames special characters to periods; links and the skip check must use
+# the stored name (Naked Statistics' ½ episode was a dead link and re-sent every run).
+assert m.asset_name("04-5½-The-Monty-Hall-Problem_en.m4a") == "04-5.-The-Monty-Hall-Problem_en.m4a"
+assert m.asset_name("01-The-Red-Queen_en.m4a") == "01-The-Red-Queen_en.m4a"
+half = f("04-5½-x_en.m4a", 100)
+assert m.to_upload([half], {"04-5.-x_en.m4a": 100}) == []
+assert m.to_upload([half], {"04-5½-x_en.m4a": 100}) == [half]

@@ -220,6 +220,15 @@ def release_assets(tag: str, repo: str) -> dict[str, int]:
         return {}
 
 
+def asset_name(name: str) -> str:
+    """The name GitHub stores an upload under: anything outside [A-Za-z0-9._+-]
+    becomes a period. A URL built from the local filename instead 404s — Naked
+    Statistics' `04-5½-The-Monty-Hall-Problem` went up as `04-5.-The-Monty-...`, so
+    both its episodes were dead links on the site, and the size check never found
+    them in the release and re-sent them on every publish."""
+    return re.sub(r"[^A-Za-z0-9._+-]", ".", name)
+
+
 def to_upload(paths: list[Path], have: dict[str, int],
               force: bool = False) -> list[Path]:
     """Which of these still need sending.
@@ -231,7 +240,7 @@ def to_upload(paths: list[Path], have: dict[str, int],
     """
     if force:
         return list(paths)
-    return [p for p in paths if have.get(p.name) != p.stat().st_size]
+    return [p for p in paths if have.get(asset_name(p.name)) != p.stat().st_size]
 
 
 def stamp_published(fresh: dict, existing: dict, now: str | None = None) -> None:
@@ -319,12 +328,20 @@ def publish_book(book_name: str, repo: str, do_shrink: bool = True,
             z = make_zip(ps, Path(tmp) / f"{slug}-{LANG_CODE[lang]}.zip", book_name)
             if to_upload([z], have, force):
                 push(z)
-            zips[lang] = {"url": f"{base}/{z.name}", "bytes": z.stat().st_size,
+            zips[lang] = {"url": f"{base}/{asset_name(z.name)}", "bytes": z.stat().st_size,
                           "count": len(ps)}
             bar(i, len(up), z.name)
 
+        # Never write a link to a name the release doesn't hold — if GitHub's renaming
+        # ever stops matching asset_name(), stop here rather than publish dead links.
+        held = release_assets(tag, repo)
+        if held:
+            lost = [p.name for p in uploads if asset_name(p.name) not in held]
+            if lost:
+                sys.exit(f"  release {tag} has no asset for: {', '.join(lost)}")
+
     episodes = {
-        lang: [{"title": episode_title(p.name), "url": f"{base}/{p.name}",
+        lang: [{"title": episode_title(p.name), "url": f"{base}/{asset_name(p.name)}",
                 "seconds": duration_secs(p)} for p in ps]
         for lang, ps in files.items() if ps
     }
